@@ -9,6 +9,7 @@ on:
 jobs:
   save:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     permissions:
       contents: write
@@ -27,14 +28,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e .
 
-      - name: Stažení spotových cen (dnes + zítra)
+      - name: Stažení spotových cen (dnes + zítra + chybějící dny)
         env:
           OTE_DB_PATH: ${{ github.workspace }}/data/prices.db
-        run: |
-          ote save
-          ote save -d $(date -d "+1 day" +%Y-%m-%d) || echo "Tomorrow's data not yet available"
+        run: ote update
 
+      # I při chybě uložit dny, které se stáhnout podařilo
       - name: Commit a push
+        if: ${{ !cancelled() }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

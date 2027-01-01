@@ -3,10 +3,10 @@
 import os
 import sqlite3
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from ote.spot import SpotPrice
+from ote.spot import SpotPrice, expected_intervals
 
 
 def get_default_db_path() -> Path:
@@ -149,6 +149,18 @@ def get_available_dates(conn: sqlite3.Connection) -> list[date]:
     """)
 
     return [date.fromisoformat(row["report_date"]) for row in cursor.fetchall()]
+
+
+def get_missing_dates(conn: sqlite3.Connection, start: date, end: date) -> list[date]:
+    """Dny od `start` do `end` včetně, které v databázi chybí nebo nejsou celé."""
+    counts = dict(conn.execute(
+        "SELECT report_date, COUNT(*) FROM spot_prices WHERE report_date BETWEEN ? AND ? "
+        "GROUP BY report_date",
+        (start.isoformat(), end.isoformat()),
+    ).fetchall())
+    days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    # Z opakované hodiny při přechodu na zimní čas se ukládá jen první výskyt → nejvýš 96
+    return [d for d in days if counts.get(d.isoformat(), 0) < min(expected_intervals(d), 96)]
 
 
 def get_daily_stats(conn: sqlite3.Connection, report_date: date) -> dict[str, float] | None:

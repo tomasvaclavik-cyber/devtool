@@ -37,6 +37,7 @@ ote spot -d 2026-01-21  # data pro konkrétní den
 ```bash
 ote save              # uloží dnešní data do SQLite
 ote save -d 2026-01-21  # uloží konkrétní den
+ote update            # dnešek, zítřek a chybějící dny za posledních 14 dní
 ```
 
 ### Historie
@@ -99,7 +100,7 @@ ote dashboard -p 8080 # vlastní port
 
 ## Automatické stahování dat
 
-Data se automaticky stahují každý den v 6:00 UTC pomocí GitHub Actions a ukládají do [`data/prices.db`](data/prices.db).
+Data se automaticky stahují každý den po 14:00 UTC pomocí GitHub Actions (`ote update`; chybějící dny se doplní samy) a ukládají do [`data/prices.db`](data/prices.db).
 
 ## Zdroje dat
 

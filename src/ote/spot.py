@@ -28,14 +28,18 @@ class SpotPrice:
     price_czk: float
 
 
-def fetch_eur_czk_rate() -> float:
-    """Získá aktuální kurz EUR/CZK z ČNB.
+def fetch_eur_czk_rate(day: date | None = None) -> float:
+    """Získá kurz EUR/CZK z ČNB.
+
+    Args:
+        day: Den, pro který kurz platil. Výchozí je poslední vyhlášený kurz.
 
     Returns:
         Kurz EUR/CZK.
     """
     with httpx.Client() as client:
-        response = client.get(CNB_RATE_URL, timeout=30.0)
+        params = {"date": day.strftime("%d.%m.%Y")} if day else None
+        response = client.get(CNB_RATE_URL, params=params, timeout=30.0)
         response.raise_for_status()
 
     for line in response.text.splitlines():
@@ -47,11 +51,14 @@ def fetch_eur_czk_rate() -> float:
     raise ValueError("EUR kurz nebyl nalezen v odpovědi ČNB")
 
 
-def fetch_spot_prices(report_date: date | None = None) -> tuple[list[SpotPrice], float]:
+def fetch_spot_prices(
+    report_date: date | None = None, rate_day: date | None = None,
+) -> tuple[list[SpotPrice], float]:
     """Získá spotové ceny z OTE pro daný den.
 
     Args:
         report_date: Datum pro které získat ceny. Výchozí je dnes.
+        rate_day: Den kurzu ČNB (pro doplňování historie). Výchozí je poslední kurz.
 
     Returns:
         Tuple (seznam spotových cen po 15 minutách, kurz EUR/CZK).
@@ -60,7 +67,7 @@ def fetch_spot_prices(report_date: date | None = None) -> tuple[list[SpotPrice],
         report_date = date.today()
 
     # Získej kurz EUR/CZK
-    eur_czk_rate = fetch_eur_czk_rate()
+    eur_czk_rate = fetch_eur_czk_rate(rate_day)
 
     params = {
         "report_date": report_date.strftime("%Y-%m-%d"),
@@ -111,6 +118,13 @@ def interval_times(report_date: date, interval: int) -> tuple[datetime, datetime
     time_from = start.astimezone(PRAGUE_TZ).replace(tzinfo=None)
     time_to = (start + INTERVAL - timedelta(seconds=1)).astimezone(PRAGUE_TZ).replace(tzinfo=None)
     return time_from, time_to
+
+
+def expected_intervals(day: date) -> int:
+    """Počet čtvrthodin dne: 96, při změně času 92 (jaro) nebo 100 (podzim)."""
+    start = datetime.combine(day, time.min, PRAGUE_TZ).astimezone(timezone.utc)
+    end = datetime.combine(day + timedelta(days=1), time.min, PRAGUE_TZ).astimezone(timezone.utc)
+    return (end - start) // INTERVAL
 
 
 def slot_label(dt: datetime) -> str:

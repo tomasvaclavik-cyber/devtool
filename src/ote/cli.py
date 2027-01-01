@@ -1,6 +1,8 @@
 """Hlavní CLI rozhraní."""
 
-from datetime import date
+import sqlite3
+import time
+from datetime import date, datetime, timedelta
 
 import click
 import httpx
@@ -14,15 +16,20 @@ from ote.db import (
     get_connection,
     get_daily_stats,
     get_default_db_path,
+    get_missing_dates,
     get_prices_for_date,
+    init_db,
     save_prices,
 )
-from ote.spot import fetch_spot_prices, get_current_price
+from ote.spot import PRAGUE_TZ, expected_intervals, fetch_spot_prices, get_current_price
 
 # GitHub raw URL pro databázi (z data branch)
 GITHUB_DB_URL = (
     "https://raw.githubusercontent.com/tomasvaclavik-cyber/devtool/data/data/prices.db"
 )
+
+# Čekání mezi pokusy v `ote update`, když OTE nebo ČNB neodpovídá (sekundy)
+UPDATE_RETRY_DELAYS = (10.0, 30.0, 60.0)
 
 console = Console()
 
@@ -104,8 +111,7 @@ def save(report_date: str | None) -> None:
         prices, eur_czk_rate = fetch_spot_prices(dt)
 
         if not prices:
-            console.print("[red]Žádná data nejsou k dispozici.[/red]")
-            return
+            raise click.ClickException(f"Pro {dt} nejsou k dispozici žádná data.")
 
         conn = get_connection()
         count = save_prices(conn, dt, prices, eur_czk_rate)
@@ -114,8 +120,64 @@ def save(report_date: str | None) -> None:
         console.print(f"[green]Uloženo {count} záznamů pro {dt}[/green]")
         console.print(f"[dim]Kurz ČNB: 1 EUR = {eur_czk_rate:.3f} CZK[/dim]")
 
+    except click.ClickException:
+        raise
     except Exception as e:
-        console.print(f"[red]Chyba: {e}[/red]")
+        # Nenulový návratový kód, aby chybu poznal i skript nebo GitHub Action
+        raise click.ClickException(str(e)) from e
+
+
+def _update_day(
+    conn: sqlite3.Connection, day: date, rate_day: date | None, delays: tuple[float, ...],
+) -> bool:
+    """Stáhne a uloží jeden den; při výpadku to po prodlevách zkusí znovu.
+
+    Returns:
+        False, když server neodpověděl ani po opakování; True i když den ještě není zveřejněný.
+    """
+    for delay in (*delays, None):
+        try:
+            prices, rate = fetch_spot_prices(day, rate_day)
+        except (httpx.HTTPError, ValueError) as e:
+            console.print(f"[yellow]{day}: {type(e).__name__}: {e}[/yellow]")
+            if delay is None:
+                return False
+            time.sleep(delay)
+            continue
+        if len(prices) != expected_intervals(day):
+            console.print(f"[yellow]{day}: OTE zatím nemá celý den ({len(prices)} cen)[/yellow]")
+            return True
+        count = save_prices(conn, day, prices, rate)
+        console.print(f"[green]{day}: uloženo {count} cen, kurz {rate:.3f}[/green]")
+        return True
+    return False
+
+
+@main.command()
+@click.option(
+    "--days", default=14, show_default=True, type=click.IntRange(min=0),
+    help="Kolik dní zpět hledat a doplňovat chybějící ceny",
+)
+def update(days: int) -> None:
+    """Uloží dnešek a zítřek a doplní chybějící dny. Chybí-li pak něco, skončí chybou."""
+    today = datetime.now(PRAGUE_TZ).date()
+    start = today - timedelta(days=days)
+    conn = get_connection()
+    try:
+        init_db(conn)
+        missing = [d for d in get_missing_dates(conn, start, today) if d < today]
+        delays: tuple[float, ...] = UPDATE_RETRY_DELAYS
+        # Dnešek i zítřek posledním kurzem, starší dny kurzem platným v ten den
+        for day in [today, *reversed(missing), today + timedelta(days=1)]:
+            if not _update_day(conn, day, day if day < today else None, delays):
+                delays = ()  # server neodpovídá – u dalších dnů už jen jeden pokus
+        still_missing = get_missing_dates(conn, start, today)
+    finally:
+        conn.close()
+    # Zítřek OTE zveřejňuje až odpoledne, jeho nepřítomnost není chyba
+    if still_missing:
+        raise click.ClickException(
+            "Chybí ceny za: " + ", ".join(d.isoformat() for d in still_missing))
 
 
 @main.command()
