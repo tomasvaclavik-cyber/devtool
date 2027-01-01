@@ -19,6 +19,7 @@ from ote.db import (
     get_missing_dates,
     get_prices_for_date,
     init_db,
+    is_saved,
     save_prices,
 )
 from ote.spot import PRAGUE_TZ, expected_intervals, fetch_spot_prices, get_current_price
@@ -147,6 +148,9 @@ def _update_day(
         if len(prices) != expected_intervals(day):
             console.print(f"[yellow]{day}: OTE zatím nemá celý den ({len(prices)} cen)[/yellow]")
             return True
+        if is_saved(conn, day, prices, rate):
+            console.print(f"[dim]{day}: beze změny[/dim]")
+            return True
         count = save_prices(conn, day, prices, rate)
         console.print(f"[green]{day}: uloženo {count} cen, kurz {rate:.3f}[/green]")
         return True
@@ -178,6 +182,30 @@ def update(days: int) -> None:
     if still_missing:
         raise click.ClickException(
             "Chybí ceny za: " + ", ".join(d.isoformat() for d in still_missing))
+
+
+@main.command()
+@click.option("--out", "-o", default="web-data", help="Složka pro JSON soubory")
+def export(out: str) -> None:
+    """Připraví data pro web (ceny, statistiky, predikce) jako JSON soubory.
+
+    Krátký výpadek Open-Meteo nevadí (web má předchozí predikci), chybou skončí, až když
+    jsou data opravdu stará.
+    """
+    from pathlib import Path
+
+    from ote.export import export_all, is_fresh
+
+    conn = get_connection()
+    try:
+        errors = export_all(conn, Path(out))
+    finally:
+        conn.close()
+    for name, error in errors.items():
+        console.print(f"[yellow]{name}: {error}[/yellow]")
+    old = [name for name in errors if not is_fresh(Path(out), name)]
+    if old:
+        raise click.ClickException("Nepodařilo se připravit: " + ", ".join(old))
 
 
 @main.command()

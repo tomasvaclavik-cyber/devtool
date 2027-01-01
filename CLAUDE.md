@@ -28,6 +28,11 @@ ruff format src tests
 
 # Type checking
 mypy src
+
+# Web (Vercel)
+ote export --out web-data  # JSON data pro web, vč. predikce
+cd web && npm run dev      # lokálně čte ../web-data
+cd web && npm test && npm run build
 ```
 
 ## Architecture
@@ -35,6 +40,10 @@ mypy src
 - **src/ote/cli.py** - Main CLI entry point using Click. Commands defined as `@main.command()`.
 - **src/ote/spot.py** - OTE API client for fetching spot prices, CNB exchange rate.
 - **src/ote/__init__.py** - Package init, contains version string.
+- **src/ote/export.py** - Exports prices, stats, forecast and model accuracy to `web-data/*.json` (run by GitHub Action).
+- **src/ote/dashboard.py** - Streamlit dashboard.
+- **web/** - Vite + Preact SPA for Vercel; `web/api/` holds the Vercel functions. Tariff logic is duplicated in `web/src/prices.ts` and `src/ote/tariff.py` - change both.
+- TypeScript in `web/` must stay on 5.x: the Vercel function builder cannot use TypeScript 7.
 - **tests/** - pytest tests using Click's CliRunner.
 
 ## Data Sources

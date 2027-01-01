@@ -102,6 +102,20 @@ def save_prices(
     return cursor.rowcount
 
 
+def is_saved(
+    conn: sqlite3.Connection, report_date: date, prices: list[SpotPrice], eur_czk_rate: float,
+) -> bool:
+    """True, když už jsou v databázi tytéž ceny se stejným kurzem (není co přepisovat)."""
+    saved = [
+        tuple(row) for row in conn.execute(
+            "SELECT time_from, price_eur, eur_czk_rate FROM spot_prices "
+            "WHERE report_date = ? ORDER BY time_from", (report_date.isoformat(),))
+    ]
+    return saved == sorted(
+        (p.time_from.isoformat(), p.price_eur, eur_czk_rate) for p in prices if not p.time_from.fold
+    )
+
+
 def get_prices_for_date(
     conn: sqlite3.Connection,
     report_date: date,

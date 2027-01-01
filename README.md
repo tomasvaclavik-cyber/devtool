@@ -98,9 +98,27 @@ ote dashboard -p 8080 # vlastní port
 - Korelace počasí a cen elektřiny (teplota, oblačnost, vítr, sluneční záření)
 - Predikce cen s vlivem počasí
 
+## Web (Vercel)
+
+Složka [`web/`](web) je rychlá webová verze dashboardu (Vite + Preact + TypeScript, vlastní SVG grafy). Nic nepočítá:
+GitHub Action připraví příkazem `ote export` hotová data včetně predikce do [`web-data/`](web-data) a web je jen stáhne.
+
+- `web/api/data.ts` – čte `web-data/*.json` z větve `data` na GitHubu a drží je v CDN 5 minut (nová data = žádné nové nasazení)
+- `web/api/live.ts` – dnešní a zítřejší ceny přímo z OTE, když v datech ještě chybí
+- `web/api/refresh.ts` – volitelné: Vercel Cron po zveřejnění zítřka spustí přepočet na GitHubu
+  (proměnné `CRON_SECRET` a `GITHUB_DISPATCH_TOKEN`)
+
+```bash
+ote export --out web-data        # připraví data
+cd web && npm install && npm run dev
+npm test && npm run build
+```
+
+Nasazení z kořene repozitáře (projekt má Root Directory `web`): `vercel deploy --prod`
+
 ## Automatické stahování dat
 
-Data se automaticky stahují každý den po 14:00 UTC pomocí GitHub Actions (`ote update`; chybějící dny se doplní samy) a ukládají do [`data/prices.db`](data/prices.db).
+GitHub Action běží několikrát denně: `ote update` stáhne dnešek, zítřek a chybějící dny do [`data/prices.db`](data/prices.db), `ote export` z nich připraví data pro web. Beze změny nic necommituje.
 
 ## Zdroje dat
 

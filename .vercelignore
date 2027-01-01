@@ -1,0 +1,15 @@
+# Na Vercel patří jen složka web; ostatní čte web z GitHubu.
+/.venv
+/.devcontainer
+/.github
+/.streamlit
+/data
+/src
+/tests
+/web-data
+/.coverage
+/.mypy_cache
+/.pytest_cache
+/.ruff_cache
+/web/node_modules
+/web/dist

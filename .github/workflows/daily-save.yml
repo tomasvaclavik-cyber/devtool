@@ -2,9 +2,13 @@ name: Daily OTE Save
 
 on:
   schedule:
-    # Každý den v 14:00 UTC (15:00 CET) - po publikaci OTE dat
-    - cron: "0 14 * * *"
+    # Několikrát denně: GitHub plánované běhy zpožďuje i o hodiny a predikce se zpřesňuje
+    # s novou předpovědí počasí. OTE zveřejňuje zítřek kolem 13:00 pražského času.
+    - cron: "17 1,4,7,10,12,13,16,19,22 * * *"
   workflow_dispatch:
+
+concurrency:
+  group: daily-save
 
 jobs:
   save:
@@ -26,12 +30,18 @@ jobs:
       - name: Instalace závislostí
         run: |
           python -m pip install --upgrade pip
-          pip install -e .
+          pip install -e ".[export]"
 
       - name: Stažení spotových cen (dnes + zítra + chybějící dny)
         env:
           OTE_DB_PATH: ${{ github.workspace }}/data/prices.db
         run: ote update
+
+      - name: Příprava dat pro web (ceny, statistiky, predikce)
+        if: ${{ !cancelled() }}
+        env:
+          OTE_DB_PATH: ${{ github.workspace }}/data/prices.db
+        run: ote export --out web-data
 
       # I při chybě uložit dny, které se stáhnout podařilo
       - name: Commit a push
@@ -39,6 +49,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/prices.db
+          git add data/prices.db web-data
           git diff --staged --quiet || git commit -m "Daily OTE data update $(date +%Y-%m-%d)"
           git push
