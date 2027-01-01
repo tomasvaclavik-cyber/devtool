@@ -36,6 +36,8 @@ export interface ChartProps {
   zero?: boolean // osa Y vždy od nuly
   tip: (i: number) => ComponentChildren
   label: string // popis pro čtečky
+  selected?: number // vybraný interval – kurzor zůstává i bez myši
+  onSelect?: (i: number) => void // kliknutí nebo tažení vybírá interval
 }
 
 const M = { top: 20, right: 8, bottom: 24, left: 50 }
@@ -217,7 +219,16 @@ const Plot = memo(function Plot({ p, s, yTicks, id }: {
   )
 })
 
-export function Chart(p: ChartProps) {
+const same = (a: object, b: object) => {
+  const keys = Object.keys(a) as (keyof typeof a)[]
+  return keys.length === Object.keys(b).length && keys.every(k => a[k] === b[k])
+}
+
+export function Chart({ selected, onSelect, ...rest }: ChartProps) {
+  // Posun výběru nesmí překreslit celý graf, proto se drží poslední shodné vlastnosti
+  const kept = useRef<Omit<ChartProps, 'selected' | 'onSelect'>>(rest)
+  if (!same(kept.current, rest)) kept.current = rest
+  const p = kept.current
   const box = useRef<HTMLDivElement>(null)
   const id = 'c' + useId().replace(/\W/g, '')
   const [width, setWidth] = useState(0)
@@ -250,27 +261,38 @@ export function Chart(p: ChartProps) {
     }
   }, [p, width, height])
 
-  const move = (e: PointerEvent) => {
-    const x = e.clientX - box.current!.getBoundingClientRect().left - M.left
-    const i = Math.floor(x / s.bw)
-    setHover(i >= 0 && i < p.n ? i : null)
+  const slotAt = (e: MouseEvent) => {
+    const i = Math.floor((e.clientX - box.current!.getBoundingClientRect().left - M.left) / s.bw)
+    return i >= 0 && i < p.n ? i : null
   }
+  const move = (e: PointerEvent) => {
+    const i = slotAt(e)
+    setHover(i)
+    if (i != null && e.type === 'pointermove' && e.buttons & 1) onSelect?.(i)
+  }
+  const click = (e: MouseEvent) => { const i = slotAt(e); if (i != null) onSelect?.(i) }
   const left = hover == null ? 0 : s.x(hover) + s.bw / 2
+  const cursor = (i: number, strong: boolean) => {
+    const x = s.x(i) + s.bw / 2
+    return (
+      <g>
+        <line x1={x} x2={x} y1={M.top} y2={M.top + s.h} stroke={strong ? C.ink : C.accentInk}
+          stroke-width={strong ? 1.5 : 1} opacity={strong ? 0.85 : 0.55} />
+        {p.series.map(line => line.values[i] != null && (
+          <circle cx={x} cy={s.y(line.values[i]!)} r={strong ? 5.5 : 4.5} fill={line.color}
+            stroke={strong ? C.ink : C.surface} stroke-width="2" />
+        ))}
+      </g>
+    )
+  }
   return (
-    <div class="chart" ref={box} style={{ height }} onPointerMove={move} onPointerDown={move}
+    <div class={onSelect ? 'chart pick' : 'chart'} ref={box} style={{ height }} onClick={click} onPointerMove={move} onPointerDown={move}
       onPointerLeave={() => setHover(null)}>
       {width > 0 && (
         <svg width={width} height={height} role="img" aria-label={`${p.label} (${p.unit})`}>
           <Plot p={p} s={s} yTicks={yTicks} id={id} />
-          {hover != null && p.kind !== 'bar' && (
-            <g>
-              <line x1={left} x2={left} y1={M.top} y2={M.top + s.h} stroke={C.accentInk} opacity="0.55" />
-              {p.series.map(line => line.values[hover] != null && (
-                <circle cx={left} cy={s.y(line.values[hover]!)} r="4.5" fill={line.color}
-                  stroke={C.surface} stroke-width="2" />
-              ))}
-            </g>
-          )}
+          {selected != null && selected >= 0 && selected < p.n && cursor(selected, true)}
+          {hover != null && hover !== selected && p.kind !== 'bar' && cursor(hover, false)}
         </svg>
       )}
       {hover != null && (

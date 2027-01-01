@@ -57,7 +57,7 @@ export function currentIndex(day: Day, now: Now): number {
   return i >= 0 && i < n ? i : -1
 }
 
-export const intervalText = (s: Slot) => {
+export const intervalText = (s: Pick<Slot, 'hour' | 'label'>) => {
   const end = (s.hour * 60 + Number(s.label.slice(3, 5)) + 15) % 1440
   return `${s.label.slice(0, 5)}–${pad(Math.floor(end / 60))}:${pad(end % 60)}`
 }

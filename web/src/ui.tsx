@@ -93,14 +93,16 @@ export function Ranks({ items, tone }: { items: [string, string][]; tone: Tone }
 
 export interface ReadoutRow {
   color: string; label: string; note?: string; a: string; aNote?: string; b: string; bNote?: string
+  onClick?: () => void; active?: boolean
 }
 export function Readout({ rows, heads }: { rows: ReadoutRow[]; heads: [string, string] }) {
   return (
     <div class="readout">
       <div class="head"><span /><span>{heads[0]}</span><span>{heads[1]}</span></div>
       {rows.map(r => (
-        <div>
-          <span><i style={{ background: r.color }} />{r.label}{r.note && <em>{r.note}</em>}</span>
+        <div class={r.active ? 'active' : undefined}>
+          <span><i style={{ background: r.color }} />{r.onClick
+            ? <button type="button" onClick={r.onClick}>{r.label}</button> : r.label}{r.note && <em>{r.note}</em>}</span>
           <span><b>{r.a}</b>{r.aNote && <small>{r.aNote}</small>}</span>
           <span><b>{r.b}</b>{r.bNote && <small>{r.bNote}</small>}</span>
         </div>

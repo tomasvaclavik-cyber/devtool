@@ -3,7 +3,7 @@ import { FILE_PATTERN, GET as data } from '../api/data'
 import { GET as live, addDay, parsePrices, parseRate } from '../api/live'
 import { GET as refresh } from '../api/refresh'
 import { niceTicks } from '../src/chart'
-import { cheapestWindow, weekDays } from '../src/pages/forecast'
+import { cheapestWindow, cheapRank, moveSlot, weekDays } from '../src/pages/forecast'
 import { benchmark, currentIndex, intervalText, isLow, nextTariffChange, priceLevel, quantile, sellKwh, slotsOf, totalKwh, type Day } from '../src/prices'
 import { addDays, msToNextSlot, pragueNow, weekday } from '../src/time'
 import { blockCode, weatherType } from '../src/weather'
@@ -83,6 +83,15 @@ describe('statistika', () => {
     const p = { generated: '', lastKnown: '2027-01-01', days: ['2027-01-02', '2027-01-03'].map((d, i) => ({ d, h: i + 1, p: Array(96).fill(7) })) }
     const week = weekDays('2027-01-01', new Map([['2027-01-01', day('2027-01-01', 96)], ['2027-01-02', day('2027-01-02', 96)]]), p)
     expect(week.map(w => [w.d, w.real])).toEqual([['2027-01-01', true], ['2027-01-02', true], ['2027-01-03', false]])
+  })
+  it('listování po čtvrthodinách přechází přes půlnoc a zastaví se na kraji', () => {
+    const week = [96, 92, 96].map((n, k) => ({ d: `2027-03-2${7 + k}`, real: false, h: k, values: Array(n).fill(0), labels: [] }))
+    expect(moveSlot(week, { d: '2027-03-27', i: 95 }, 1)).toEqual({ d: '2027-03-28', i: 0 })
+    expect(moveSlot(week, { d: '2027-03-28', i: 0 }, -1)).toEqual({ d: '2027-03-27', i: 95 })
+    expect(moveSlot(week, { d: '2027-03-27', i: 0 }, 96 + 92 + 5)).toEqual({ d: '2027-03-29', i: 5 })
+    expect(moveSlot(week, { d: '2027-03-27', i: 0 }, -1)).toEqual({ d: '2027-03-27', i: 0 })
+    expect(moveSlot(week, { d: '2027-03-29', i: 95 }, 1)).toEqual({ d: '2027-03-29', i: 95 })
+    expect([cheapRank([3, 1, 2], 0), cheapRank([1, 1, 2], 1)]).toEqual([3, 1])
   })
   it('počasí', () => {
     expect([blockCode([1, 61, 3]), blockCode([0, 1, 3])]).toEqual([61, 1])
