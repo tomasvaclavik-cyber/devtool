@@ -1,4 +1,4 @@
-import { addDays, dm, pad, type Now } from './time'
+import { addDays, daysBetween, dm, pad, type Now } from './time'
 
 /** d = datum, r = kurz EUR/CZK, e = EUR/MWh po čtvrthodinách (92/96/100) */
 export interface Day { d: string; r: number; e: number[] }
@@ -140,4 +140,11 @@ export function benchmark(current: number, days: Map<string, Day>, today: string
     level: [10, 30, 70, 90].findIndex(l => percentile <= l) < 0 ? 4
       : [10, 30, 70, 90].findIndex(l => percentile <= l),
   }
+}
+
+/** Rozsah uložené historie: počet dnů s cenami, první den a kolik dnů uvnitř chybí. */
+export function historyInfo(dates: string[]): { days: number; since: string; missing: number } | null {
+  if (!dates.length) return null
+  const [first, last] = [dates[0], dates[dates.length - 1]]
+  return { days: dates.length, since: first, missing: daysBetween(first, last) + 1 - dates.length }
 }

@@ -1,5 +1,5 @@
 import { render } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import '@fontsource/poppins/latin-400.css'
 import '@fontsource/poppins/latin-ext-400.css'
 import '@fontsource/poppins/latin-500.css'
@@ -8,14 +8,15 @@ import '@fontsource/poppins/latin-600.css'
 import '@fontsource/poppins/latin-ext-600.css'
 import '@fontsource/poppins/latin-700.css'
 import './style.css'
-import { prefetch, usePrices } from './data'
+import { prefetch, useFile, usePrices } from './data'
 import { Analysis, Profiles, Trend } from './pages/history'
 import { ForecastPage } from './pages/forecast'
 import { MyPrice, Overview, PricesPage, type PageProps } from './pages/prices'
 import { WeatherPage } from './pages/weather'
+import { historyInfo } from './prices'
 import type { IconName } from './theme'
-import { msToNextSlot, pad, pragueNow } from './time'
-import { Chip, Icon, Info, Skeleton } from './ui'
+import { dmy, msToNextSlot, pad, pragueNow } from './time'
+import { Chip, Icon, Info, num, Skeleton } from './ui'
 
 const PAGES: { path: string; title: string; icon: IconName; sub: string; view: (p: PageProps) => preact.JSX.Element }[] = [
   { path: '/', title: 'Přehled', icon: 'dashboard', sub: 'Koncová cena, spot a počasí na jednom místě', view: Overview },
@@ -61,6 +62,8 @@ function App() {
     scrollTo(0, 0)
   }
   const View = page.view
+  const daily = useFile('stats', Math.floor(now.ms / 300_000)).data?.daily
+  const saved = useMemo(() => historyInfo((daily ?? []).map(x => x[0])), [daily])
   const today = prices.days.get(now.d)
   return (
     <div class="layout">
@@ -76,7 +79,10 @@ function App() {
       <main>
         <div class="page">
           <div><h1>{page.title}</h1><p>{page.sub}</p></div>
-          <Chip icon="clock">Aktualizováno {pad(now.h)}:{pad(now.m)}</Chip>
+          <div class="chips">
+            {saved && <Chip icon="history">Historie {num(saved.days)} dnů od {dmy(saved.since)}{saved.missing > 0 && ` · chybí ${saved.missing}`}</Chip>}
+            <Chip icon="clock">Aktualizováno {pad(now.h)}:{pad(now.m)}</Chip>
+          </div>
         </div>
         {prices.error && <Info tone="grid">Dnešní ceny se nepodařilo načíst: {prices.error}. Zkusím to znovu za 5 minut.</Info>}
         {today || !prices.loading ? <View now={now} days={prices.days} today={today} /> : <><Skeleton h={420} /><Skeleton /></>}

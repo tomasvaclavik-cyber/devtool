@@ -134,6 +134,9 @@ const Plot = memo(function Plot({ p, s, yTicks, id }: {
   const widest = Math.max(1, ...p.ticks.map(t => t.label.length)) * 6.6 + 10
   const gap = p.ticks.length > 1 ? (s.x(p.ticks[1].i) - s.x(p.ticks[0].i)) : widest
   const every = Math.max(1, Math.ceil(widest / gap))
+  // Popisek dne se do úzkého sloupce nevejde celý → jen první slovo („Pá 01.01." → „Pá")
+  const dayGap = p.days && p.days.length > 1 ? s.x(p.days[1].i) - s.x(p.days[0].i) : s.w
+  const dayText = (label: string) => (label.length * 6.2 + 6 > dayGap ? label.split(' ')[0] : label)
   return (
     <g>
       <defs>
@@ -180,7 +183,7 @@ const Plot = memo(function Plot({ p, s, yTicks, id }: {
       {p.days?.map((day, k) => (
         <>
           {k > 0 && <line x1={s.x(day.i)} x2={s.x(day.i)} y1={4} y2={bottom} stroke="#334155" />}
-          <text x={s.x(day.i) + 5} y={12}>{day.label}</text>
+          <text x={s.x(day.i) + 5} y={12}>{dayText(day.label)}</text>
         </>
       ))}
       {p.band && <path d={bandPath(p.band.lo, p.band.hi, s, step)} fill={p.band.color} opacity="0.15" />}

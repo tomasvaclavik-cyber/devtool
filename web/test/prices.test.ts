@@ -4,7 +4,7 @@ import { GET as live, addDay, parsePrices, parseRate } from '../api/live'
 import { GET as refresh } from '../api/refresh'
 import { niceTicks } from '../src/chart'
 import { cheapestWindow, cheapRank, moveSlot, weekDays } from '../src/pages/forecast'
-import { benchmark, currentIndex, intervalText, isLow, nextTariffChange, priceLevel, quantile, sellKwh, slotsOf, totalKwh, type Day } from '../src/prices'
+import { benchmark, currentIndex, historyInfo, intervalText, isLow, nextTariffChange, priceLevel, quantile, sellKwh, slotsOf, totalKwh, type Day } from '../src/prices'
 import { addDays, msToNextSlot, pragueNow, weekday } from '../src/time'
 import { blockCode, weatherType } from '../src/weather'
 
@@ -92,6 +92,10 @@ describe('statistika', () => {
     expect(moveSlot(week, { d: '2027-03-27', i: 0 }, -1)).toEqual({ d: '2027-03-27', i: 0 })
     expect(moveSlot(week, { d: '2027-03-29', i: 95 }, 1)).toEqual({ d: '2027-03-29', i: 95 })
     expect([cheapRank([3, 1, 2], 0), cheapRank([1, 1, 2], 1)]).toEqual([3, 1])
+  })
+  it('rozsah historie počítá i chybějící dny', () => {
+    expect(historyInfo([])).toBeNull()
+    expect(historyInfo(['2026-12-30', '2026-12-31', '2027-01-02'])).toEqual({ days: 3, since: '2026-12-30', missing: 1 })
   })
   it('počasí', () => {
     expect([blockCode([1, 61, 3]), blockCode([0, 1, 3])]).toEqual([61, 1])
